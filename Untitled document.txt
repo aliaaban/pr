@@ -1,0 +1,212 @@
+﻿// Backend: Handle form submissions and data retrieval
+function doPost(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Sheet1");
+  var uniqueId = Utilities.getUuid(); // Generate unique ID
+  sheet.appendRow([
+    e.parameter.date,
+    e.parameter.who,
+    e.parameter.what,
+    e.parameter.location,
+    uniqueId
+  ]);
+  return ContentService.createTextOutput("Report submitted successfully!").setMimeType(ContentService.MimeType.TEXT);
+}
+
+
+function doGet(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Sheet1");
+  var timeZone = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
+  var data = sheet.getDataRange().getValues();
+  var headers = data.shift(); // Remove headers
+  var result = data.map(function(row) {
+    var rowObject = {};
+    headers.forEach(function(header, index) {
+      if (header === 'date' && row[index] instanceof Date) {
+        rowObject[header] = Utilities.formatDate(new Date(row[index]), timeZone, "yyyy-MM-dd hh:mm a");
+      } else {
+        rowObject[header] = row[index];
+      }
+    });
+    return rowObject;
+  });
+ 
+  if (e.parameter.action === 'getReports') {
+    return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+  } else {
+    return HtmlService.createHtmlOutput(getHtmlContent())
+      .setTitle('Springfield-South Park Incident Reports');
+  }
+}
+
+
+// Frontend: HTML content
+function getHtmlContent() {
+  return `
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Springfield-South Park Incident Reports</title>
+        <style>
+            body {
+                font-family: Arial, sans-serif;
+                padding: 20px;
+                background-color: #f0f0f0;
+                max-width: 800px;
+                margin: 0 auto;
+            }
+            h1, h2 {
+                color: #333;
+                text-align: center;
+            }
+            .form-container, .reports-container {
+                background-color: #fff;
+                border: 2px solid #ffd700; /* Simpsons yellow */
+                padding: 20px;
+                margin-bottom: 20px;
+                border-radius: 10px;
+            }
+            label {
+                display: block;
+                margin-bottom: 5px;
+                font-weight: bold;
+            }
+            input, textarea {
+                width: 100%;
+                padding: 8px;
+                margin-bottom: 10px;
+                border: 1px solid #4682b4; /* Springfield blue */
+                border-radius: 5px;
+            }
+            button {
+                background-color: #ff4500; /* South Park orange */
+                color: white;
+                padding: 10px 20px;
+                border: none;
+                border-radius: 5px;
+                cursor: pointer;
+            }
+            button:hover {
+                background-color: #e03c00;
+            }
+            #search-input {
+                margin-bottom: 15px;
+            }
+            .report {
+                border-bottom: 1px solid #98fb98; /* South Park green */
+                padding: 10px 0;
+                margin-bottom: 10px;
+            }
+            .alert {
+                padding: 10px;
+                margin-top: 10px;
+                border-radius: 5px;
+            }
+            .alert-success { background-color: #d4edda; color: #155724; }
+            .alert-info { background-color: #d1ecf1; color: #0c5460; }
+            .alert-danger { background-color: #f8d7da; color: #721c24; }
+        </style>
+    </head>
+    <body>
+        <h1>Springfield-South Park Incident Reports</h1>
+       
+        <!-- Form Section -->
+        <div class="form-container">
+            <h2>Marge's Incident Report</h2>
+            <form id="report-form">
+                <label for="date">Date and Time (When did Bart skate by?):</label>
+                <input type="datetime-local" id="date" name="date" required>
+               
+                <label for="who">Who was involved? (e.g., Kyle or Homer):</label>
+                <input type="text" id="who" name="who" placeholder="e.g., Stan Marsh or Bart Simpson" required>
+               
+                <label for="what">What happened? (e.g., Cartman's scheme):</label>
+                <textarea id="what" name="what" rows="4" placeholder="e.g., Kenny caused a ruckus..." required></textarea>
+               
+                <label for="location">Where did it happen? (e.g., Moe's Tavern):</label>
+                <input type="text" id="location" name="location" placeholder="e.g., South Park Elementary" required>
+               
+                <button type="submit">Submit (Respect Mah Authoritah!)</button>
+            </form>
+            <div id="form-feedback" class="alert alert-success" style="display: none;">D'oh! Report submitted!</div>
+        </div>
+       
+        <!-- Reports Section -->
+        <div class="reports-container">
+            <h2>Chief Wiggum's Report Log</h2>
+            <button id="load-button">Load Reports (Mmm, Donuts...)</button>
+            <input type="text" id="search-input" placeholder="Search for Lisa or Butters...">
+            <div id="data-container"></div>
+        </div>
+
+
+        <script>
+            const scriptURL = '${ScriptApp.getService().getUrl()}?action=getReports';
+            let allReports = [];
+
+
+            // Load reports
+            function loadReports() {
+                document.getElementById('data-container').innerHTML = '<div class="alert alert-info">Loading... Mmm, donuts...</div>';
+                google.script.run.withSuccessHandler(function(data) {
+                    allReports = JSON.parse(data);
+                    displayReports();
+                }).withFailureHandler(function(error) {
+                    document.getElementById('data-container').innerHTML = \`<div class="alert alert-danger">Error: \${error}. Call Officer Barbrady!</div>\`;
+                }).doGet({ action: 'getReports' });
+            }
+
+
+            // Display reports with search
+            function displayReports() {
+                const searchTerm = document.getElementById('search-input').value.toLowerCase();
+                const filteredReports = allReports.filter(report =>
+                    Object.values(report).some(value => value.toString().toLowerCase().includes(searchTerm))
+                );
+                const dataContainer = document.getElementById('data-container');
+                dataContainer.innerHTML = '';
+                if (filteredReports.length === 0) {
+                    dataContainer.innerHTML = '<div class="alert alert-info">No reports found. Seriouslah!</div>';
+                    return;
+                }
+                filteredReports.forEach(report => {
+                    const reportDiv = document.createElement('div');
+                    reportDiv.className = 'report';
+                    reportDiv.innerHTML = \`
+                        <strong>ID:</strong> \${report.id}<br>
+                        <strong>Date:</strong> \${report.date}<br>
+                        <strong>Who:</strong> \${report.who}\${report.who.toLowerCase().includes('homer') ? ' (Homer J. Simpson)' : report.who.toLowerCase().includes('cartman') ? ' (Eric T. Cartman)' : ''}<br>
+                        <strong>What:</strong> \${report.what}<br>
+                        <strong>Location:</strong> \${report.location}\${report.location.toLowerCase().includes('springfield') ? ' (Springfield)' : report.location.toLowerCase().includes('south park') ? ' (South Park)' : ''}<br>
+                    \`;
+                    dataContainer.appendChild(reportDiv);
+                });
+            }
+
+
+            // Event listeners
+            document.getElementById('load-button').addEventListener('click', loadReports);
+            document.getElementById('search-input').addEventListener('input', displayReports);
+            document.getElementById('report-form').addEventListener('submit', function(e) {
+                e.preventDefault();
+                const formData = {
+                    date: document.getElementById('date').value,
+                    who: document.getElementById('who').value,
+                    what: document.getElementById('what').value,
+                    location: document.getElementById('location').value
+                };
+                google.script.run.withSuccessHandler(function() {
+                    document.getElementById('form-feedback').style.display = 'block';
+                    document.getElementById('report-form').reset();
+                    setTimeout(() => { document.getElementById('form-feedback').style.display = 'none'; }, 3000);
+                    loadReports();
+                }).withFailureHandler(function(error) {
+                    alert(\`D'oh! Submission failed: \${error}. Try again!\`);
+                }).doPost(formData);
+            });
+        </script>
+    </body>
+    </html>
+  `;
+}
